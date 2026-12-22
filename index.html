@@ -1,0 +1,581 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>G0646 - Signal Relay</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 20px;
+    background: #081426;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+h1 {
+    color: #55e6df;
+    font-size: 35px;
+}
+
+.subtitle {
+    color: #a9c5da;
+}
+
+.hud {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+    flex-wrap: wrap;
+    margin: 20px;
+}
+
+.stat {
+    background: #18304a;
+    padding: 12px 20px;
+    border-radius: 10px;
+    min-width: 100px;
+}
+
+.stat span {
+    display: block;
+    color: #ffd166;
+    font-size: 22px;
+    margin-top: 5px;
+}
+
+.game-container {
+    max-width: 850px;
+    margin: auto;
+    background: #10243b;
+    padding: 15px;
+    border-radius: 15px;
+}
+
+canvas {
+    width: 100%;
+    height: auto;
+    background: #0b1a2b;
+    border-radius: 10px;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+button {
+    padding: 12px 20px;
+    margin: 8px;
+    background: #55e6df;
+    color: #071522;
+    border: none;
+    border-radius: 8px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #ffd166;
+}
+
+#message {
+    color: #ffd166;
+    font-size: 17px;
+    min-height: 25px;
+    margin: 15px;
+}
+
+.instructions {
+    background: #18304a;
+    padding: 15px;
+    border-radius: 10px;
+    margin: 20px auto;
+    max-width: 850px;
+    line-height: 1.7;
+}
+</style>
+</head>
+
+<body>
+
+<h1>⚡ SIGNAL RELAY</h1>
+<p class="subtitle">G0646 | Five Phase Adventure Game</p>
+
+<div class="hud">
+    <div class="stat">
+        PHASE
+        <span id="phase">1 / 5</span>
+    </div>
+
+    <div class="stat">
+        SCORE
+        <span id="score">0</span>
+    </div>
+
+    <div class="stat">
+        TIME
+        <span id="time">∞</span>
+    </div>
+
+    <div class="stat">
+        LINKS
+        <span id="links">0 / 4</span>
+    </div>
+</div>
+
+<div class="game-container">
+
+<canvas id="game" width="800" height="500"></canvas>
+
+<div id="message">
+    Activate relay stations in order!
+</div>
+
+<button onclick="startGame()">Start / Continue</button>
+<button onclick="restartPhase()">Restart Phase</button>
+<button onclick="newGame()">New Game</button>
+
+</div>
+
+<div class="instructions">
+    <h3>How to Play</h3>
+    <p>Activate the relay stations in the correct order.</p>
+    <p>Sequence: 1 → 2 → 3 → 4</p>
+    <p>Avoid moving blockers in advanced phases.</p>
+    <p>Complete all five phases to restore the network!</p>
+</div>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let phase = 1;
+let score = 0;
+let nextStation = 1;
+let timeLeft = 0;
+let running = false;
+let finished = false;
+let lastTime = 0;
+
+const levels = [
+    {time: 0, speed: 0, blockers: 0},
+    {time: 35, speed: 1.5, blockers: 1},
+    {time: 30, speed: 2.3, blockers: 2},
+    {time: 27, speed: 2.8, blockers: 3},
+    {time: 24, speed: 3.5, blockers: 4}
+];
+
+const positions = [
+    [115, 110],
+    [680, 105],
+    [670, 390],
+    [120, 390]
+];
+
+let stations = [];
+let blockers = [];
+
+function setupPhase() {
+
+    nextStation = 1;
+    running = false;
+    finished = false;
+
+    timeLeft = levels[phase - 1].time;
+
+    stations = positions.map((p, i) => ({
+        x: p[0],
+        y: p[1],
+        number: i + 1,
+        active: false,
+        radius: 28
+    }));
+
+    blockers = [];
+
+    let config = levels[phase - 1];
+
+    for (let i = 0; i < config.blockers; i++) {
+
+        blockers.push({
+            x: 180 + i * 130,
+            y: 240 + (i % 2) * 35,
+            width: 75,
+            height: 18,
+            speed: config.speed * (i % 2 ? -1 : 1)
+        });
+    }
+
+    updateHUD();
+
+    document.getElementById("message").innerText =
+        "Phase " + phase + ": Activate stations in order!";
+
+    drawGame();
+}
+
+function updateHUD() {
+
+    document.getElementById("phase").innerText =
+        phase + " / 5";
+
+    document.getElementById("score").innerText =
+        score;
+
+    document.getElementById("links").innerText =
+        (nextStation - 1) + " / 4";
+
+    document.getElementById("time").innerText =
+        timeLeft > 0 ? Math.ceil(timeLeft) + "s" : "∞";
+}
+
+function drawGame() {
+
+    ctx.clearRect(0, 0, 800, 500);
+
+    // Background grid
+
+    ctx.strokeStyle = "#183650";
+
+    for (let x = 0; x < 800; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 500);
+        ctx.stroke();
+    }
+
+    for (let y = 0; y < 500; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(800, y);
+        ctx.stroke();
+    }
+
+    // Signal connection path
+
+    ctx.beginPath();
+
+    stations.forEach((station, index) => {
+
+        if (index === 0) {
+            ctx.moveTo(station.x, station.y);
+        } else {
+            ctx.lineTo(station.x, station.y);
+        }
+
+    });
+
+    ctx.closePath();
+    ctx.strokeStyle = "#286078";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Draw relay stations
+
+    stations.forEach(station => {
+
+        ctx.beginPath();
+
+        ctx.arc(
+            station.x,
+            station.y,
+            station.radius,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fillStyle = station.active
+            ? "#55e6df"
+            : "#183b51";
+
+        ctx.fill();
+
+        ctx.strokeStyle = "#55e6df";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.fillStyle = station.active
+            ? "#081426"
+            : "white";
+
+        ctx.font = "bold 22px Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        ctx.fillText(
+            station.number,
+            station.x,
+            station.y
+        );
+
+    });
+
+    // Draw moving blockers
+
+    blockers.forEach(blocker => {
+
+        ctx.fillStyle = "#ff647c";
+
+        ctx.fillRect(
+            blocker.x,
+            blocker.y,
+            blocker.width,
+            blocker.height
+        );
+
+    });
+
+    ctx.fillStyle = "#55e6df";
+    ctx.font = "16px Arial";
+    ctx.textAlign = "left";
+
+    ctx.fillText(
+        "SIGNAL RELAY NETWORK",
+        20,
+        30
+    );
+
+    if (finished) {
+
+        ctx.fillStyle = "rgba(0,0,0,0.75)";
+        ctx.fillRect(0, 0, 800, 500);
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#55e6df";
+        ctx.font = "bold 38px Arial";
+
+        ctx.fillText(
+            phase === 5 ? "NETWORK RESTORED!" : "PHASE COMPLETED!",
+            400,
+            230
+        );
+
+    }
+}
+
+function startGame() {
+
+    if (finished) {
+
+        if (nextStation === 5 && phase < 5) {
+            phase++;
+            setupPhase();
+        } else {
+            return;
+        }
+
+    }
+
+    running = true;
+
+    document.getElementById("message").innerText =
+        "Game started! Activate station " + nextStation;
+
+}
+
+function activateStation(number) {
+
+    if (!running || finished) return;
+
+    if (number !== nextStation) {
+
+        document.getElementById("message").innerText =
+            "Wrong order! Activate station " + nextStation;
+
+        return;
+    }
+
+    stations[number - 1].active = true;
+
+    nextStation++;
+
+    score += 25;
+
+    updateHUD();
+
+    if (nextStation === 5) {
+
+        winGame();
+
+    } else {
+
+        document.getElementById("message").innerText =
+            "Correct! Find station " + nextStation;
+
+    }
+
+    drawGame();
+}
+
+function winGame() {
+
+    running = false;
+    finished = true;
+
+    score += 100;
+
+    updateHUD();
+
+    document.getElementById("message").innerText =
+        phase === 5
+        ? "Congratulations! You completed all five phases!"
+        : "Excellent! Phase completed. Click Continue.";
+
+    drawGame();
+}
+
+function loseGame() {
+
+    running = false;
+    finished = true;
+
+    document.getElementById("message").innerText =
+        "Time is over! Restart this phase.";
+
+    drawGame();
+}
+
+function moveBlockers(delta) {
+
+    blockers.forEach(blocker => {
+
+        blocker.x += blocker.speed * 60 * delta;
+
+        if (
+            blocker.x < 80 ||
+            blocker.x + blocker.width > 720
+        ) {
+
+            blocker.speed *= -1;
+
+        }
+
+    });
+
+}
+
+function gameLoop(timestamp) {
+
+    if (!lastTime) lastTime = timestamp;
+
+    let delta = Math.min(
+        (timestamp - lastTime) / 1000,
+        0.05
+    );
+
+    lastTime = timestamp;
+
+    if (running && !finished) {
+
+        if (levels[phase - 1].time > 0) {
+
+            timeLeft -= delta;
+
+            if (timeLeft <= 0) {
+
+                timeLeft = 0;
+                loseGame();
+
+            }
+
+        }
+
+        moveBlockers(delta);
+
+        updateHUD();
+        drawGame();
+
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+function restartPhase() {
+
+    setupPhase();
+
+}
+
+function newGame() {
+
+    phase = 1;
+    score = 0;
+
+    setupPhase();
+
+}
+
+canvas.addEventListener("click", function(event) {
+
+    const rect = canvas.getBoundingClientRect();
+
+    const x =
+        (event.clientX - rect.left) *
+        canvas.width / rect.width;
+
+    const y =
+        (event.clientY - rect.top) *
+        canvas.height / rect.height;
+
+    // Check blocker collision
+
+    const blocked = blockers.some(blocker => {
+
+        return (
+            x >= blocker.x &&
+            x <= blocker.x + blocker.width &&
+            y >= blocker.y - 10 &&
+            y <= blocker.y + blocker.height + 10
+        );
+
+    });
+
+    if (blocked) {
+
+        document.getElementById("message").innerText =
+            "Blocked! Wait for a clear path.";
+
+        return;
+    }
+
+    stations.forEach(station => {
+
+        const distance = Math.hypot(
+            x - station.x,
+            y - station.y
+        );
+
+        if (distance <= station.radius + 12) {
+
+            activateStation(station.number);
+
+        }
+
+    });
+
+});
+
+window.addEventListener("keydown", function(event) {
+
+    if (["1", "2", "3", "4"].includes(event.key)) {
+
+        activateStation(Number(event.key));
+
+    }
+
+});
+
+setupPhase();
+
+requestAnimationFrame(gameLoop);
+
+</script>
+
+</body>
+</html>
